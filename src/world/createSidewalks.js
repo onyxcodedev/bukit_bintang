@@ -226,7 +226,7 @@ function createContinuousSidewalkRuns(group, textures, config, basisA, basisB, g
       geometries.push(geometry);
 
       const mesh = new THREE.Mesh(geometry, material);
-      mesh.name = `ContinuousSidewalk_${corridor.name.replace(/\\s+/g, '')}_${side < 0 ? 'Left' : 'Right'}`;
+      mesh.name = `ContinuousSidewalk_${corridor.name.replace(/\s+/g, '')}_${side < 0 ? 'Left' : 'Right'}`;
       const offset = corridor.width * 0.5 + config.sidewalks.width * 0.5;
       mesh.position.set(
         basis.normal.x * side * offset,
