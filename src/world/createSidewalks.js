@@ -210,32 +210,44 @@ function createContinuousSidewalkRuns(group, textures, config, basisA, basisB, g
   materials.push(material);
 
   const corridors = [
-    config.corridors.sultanIsmail,
-    config.corridors.bukitBintang,
+    { corridor: config.corridors.sultanIsmail, basis: basisA, crossCorridor: config.corridors.bukitBintang, crossBasis: basisB },
+    { corridor: config.corridors.bukitBintang, basis: basisB, crossCorridor: config.corridors.sultanIsmail, crossBasis: basisA },
   ];
 
-  corridors.forEach((corridor, corridorIndex) => {
-    const basis = corridor === config.corridors.sultanIsmail ? basisA : basisB;
+  corridors.forEach(({ corridor, basis, crossCorridor, crossBasis }) => {
+    // Stop each pavement run at the far edge of the crossing corridor's
+    // sidewalk envelope. The four corner aprons provide the junction returns.
+    const crossingProjection = Math.abs(
+      crossBasis.normal.x * basis.dir.x + crossBasis.normal.z * basis.dir.z
+    );
+    const crossingHalfExtent = (
+      crossCorridor.width * 0.5 + config.sidewalks.width
+    ) / Math.max(crossingProjection, 1e-4);
+    const runHalfLength = corridor.length * 0.5;
+    const segmentLength = runHalfLength - crossingHalfExtent;
+    if (segmentLength < 0.5) return;
+
+    const lateralOffset = corridor.width * 0.5 + config.sidewalks.width * 0.5;
+    const y = config.elevations.kerbTop - 0.006;
 
     for (const side of [-1, 1]) {
-      const geometry = new THREE.PlaneGeometry(
-        config.sidewalks.width,
-        corridor.length
-      );
-      geometry.rotateX(-Math.PI / 2);
-      geometries.push(geometry);
+      for (const end of [-1, 1]) {
+        const geometry = new THREE.PlaneGeometry(config.sidewalks.width, segmentLength);
+        geometry.rotateX(-Math.PI / 2);
+        geometries.push(geometry);
 
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.name = `ContinuousSidewalk_${corridor.name.replace(/\s+/g, '')}_${side < 0 ? 'Left' : 'Right'}`;
-      const offset = corridor.width * 0.5 + config.sidewalks.width * 0.5;
-      mesh.position.set(
-        basis.normal.x * side * offset,
-        config.elevations.kerbTop - 0.006 + corridorIndex * 0.002,
-        basis.normal.z * side * offset
-      );
-      mesh.rotation.y = basis.rotY;
-      mesh.receiveShadow = true;
-      group.add(mesh);
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.name = `ContinuousSidewalk_${corridor.name.replace(/\\s+/g, '')}_${side < 0 ? 'Left' : 'Right'}_${end < 0 ? 'Near' : 'Far'}`;
+        const centerAlong = end * (crossingHalfExtent + segmentLength * 0.5);
+        mesh.position.set(
+          basis.dir.x * centerAlong + basis.normal.x * side * lateralOffset,
+          y,
+          basis.dir.z * centerAlong + basis.normal.z * side * lateralOffset
+        );
+        mesh.rotation.y = basis.rotY;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      }
     }
   });
 }
