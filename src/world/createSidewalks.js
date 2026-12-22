@@ -192,7 +192,7 @@ function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config) {
   // Use a true circular fillet rather than a quadratic approximation. The
   // radius is reduced only when the available apron edges cannot contain it.
   const requestedRadius = config.sidewalks.cornerRadius ?? 5;
-  const maxRadius = Math.min(lengthA, lengthB) * 0.42 * Math.tan(halfAngle);
+  const maxRadius = Math.min(lengthA, lengthB) * 0.9 * Math.tan(halfAngle);
   const radius = Math.min(requestedRadius, maxRadius);
   if (radius < 0.25) return { polygon: base, curbPath: [p1, p0, p3] };
 
