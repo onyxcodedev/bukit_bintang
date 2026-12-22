@@ -82,8 +82,8 @@ function createUnifiedOrthogonalRoadSurface(config, material, geometries) {
   const halfLengthB = corridorB.length * 0.5;
   const radius = Math.min(
     config.sidewalks.cornerRadius ?? 5,
-    halfA * 0.42,
-    halfB * 0.42
+    halfA * 0.9,
+    halfB * 0.9
   );
 
   const shape = new THREE.Shape();
