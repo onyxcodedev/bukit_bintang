@@ -91,6 +91,7 @@ export const ROAD_CONFIG = {
     rampLength: 1.6,
     tactileWidth: 0.6,
     scrambleCornerInset: 0.45,
+    cornerRadius: 5, // Provisional rounded kerb return; calibrate from current aerial/survey references
   },
 
   scramble: {
