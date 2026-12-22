@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROAD_CONFIG, getCorridorRotationY, computeInnerJunctionCorners } from './roadConfig.js';
+import { ROAD_CONFIG, getCorridorRotationY, getCorridorBasis, computeInnerJunctionCorners } from './roadConfig.js';
 import { createRoadTextures } from './roadTextures.js';
 import { createSidewalks } from './createSidewalks.js';
 import { createRoadMarkings } from './createRoadMarkings.js';
@@ -10,13 +10,12 @@ function createCorridorAsphalt(corridor, y, material, config, geometries) {
   geometries.push(geometry);
 
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = `Asphalt_${corridor.name.replace(/\s+/g, '')}`;
+  mesh.name = `Asphalt_${corridor.name.replace(/\\s+/g, '')}`;
   mesh.position.y = y;
   mesh.rotation.y = getCorridorRotationY(corridor, config);
   mesh.receiveShadow = true;
   return mesh;
 }
-
 
 function createCentralJunctionSurface(config, material, geometries) {
   const { corners } = computeInnerJunctionCorners(config);
@@ -36,6 +35,18 @@ function createCentralJunctionSurface(config, material, geometries) {
 
   const geometry = new THREE.ShapeGeometry(shape);
   geometry.rotateX(-Math.PI / 2);
+  applyAsphaltUVs(geometry, config);
+  geometry.computeVertexNormals();
+  geometries.push(geometry);
+
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'CentralJunctionAsphalt';
+  mesh.position.y = config.elevations.asphalt + 0.008;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function applyAsphaltUVs(geometry, config) {
   const uv = geometry.attributes.uv;
   const position = geometry.attributes.position;
   const uvScale = 18 / Math.max(
@@ -46,12 +57,81 @@ function createCentralJunctionSurface(config, material, geometries) {
     uv.setXY(i, position.getX(i) * uvScale, position.getZ(i) * uvScale);
   }
   uv.needsUpdate = true;
+}
+
+// For the current near-orthogonal junction, build the union of both road
+// corridors as one cross-shaped surface. The four re-entrant corners use
+// quadratic fillets, so there are no overlapping rectangular asphalt planes
+// or a separate square patch at the centre.
+function createUnifiedOrthogonalRoadSurface(config, material, geometries) {
+  const corridorA = config.corridors.sultanIsmail;
+  const corridorB = config.corridors.bukitBintang;
+  const basisA = getCorridorBasis(corridorA, config);
+  const basisB = getCorridorBasis(corridorB, config);
+  const alignment = Math.abs(
+    basisA.dir.x * basisB.dir.x + basisA.dir.z * basisB.dir.z
+  );
+
+  // Keep the existing general-angle construction for deliberately skewed
+  // configurations; this cross-footprint assumes perpendicular corridors.
+  if (alignment > 0.015) return null;
+
+  const halfA = corridorA.width * 0.5;
+  const halfB = corridorB.width * 0.5;
+  const halfLengthA = corridorA.length * 0.5;
+  const halfLengthB = corridorB.length * 0.5;
+  const radius = Math.min(
+    config.sidewalks.cornerRadius ?? 5,
+    halfA * 0.42,
+    halfB * 0.42
+  );
+
+  const shape = new THREE.Shape();
+  const move = (u, v) => {
+    const x = basisA.dir.x * u + basisB.dir.x * v;
+    const z = basisA.dir.z * u + basisB.dir.z * v;
+    shape.moveTo(x, -z);
+  };
+  const line = (u, v) => {
+    const x = basisA.dir.x * u + basisB.dir.x * v;
+    const z = basisA.dir.z * u + basisB.dir.z * v;
+    shape.lineTo(x, -z);
+  };
+  const quad = (cu, cv, u, v) => {
+    const cx = basisA.dir.x * cu + basisB.dir.x * cv;
+    const cz = basisA.dir.z * cu + basisB.dir.z * cv;
+    const x = basisA.dir.x * u + basisB.dir.x * v;
+    const z = basisA.dir.z * u + basisB.dir.z * v;
+    shape.quadraticCurveTo(cx, -cz, x, -z);
+  };
+
+  move(-halfLengthA, -halfA);
+  line(-halfB - radius, -halfA);
+  quad(-halfB, -halfA, -halfB, -halfA - radius);
+  line(-halfB, -halfLengthB);
+  line(halfB, -halfLengthB);
+  line(halfB, -halfA - radius);
+  quad(halfB, -halfA, halfB + radius, -halfA);
+  line(halfLengthA, -halfA);
+  line(halfLengthA, halfA);
+  line(halfB + radius, halfA);
+  quad(halfB, halfA, halfB, halfA + radius);
+  line(halfB, halfLengthB);
+  line(-halfB, halfLengthB);
+  line(-halfB, halfA + radius);
+  quad(-halfB, halfA, -halfB - radius, halfA);
+  line(-halfLengthA, halfA);
+  shape.closePath();
+
+  const geometry = new THREE.ShapeGeometry(shape, 8);
+  geometry.rotateX(-Math.PI / 2);
+  applyAsphaltUVs(geometry, config);
   geometry.computeVertexNormals();
   geometries.push(geometry);
 
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'CentralJunctionAsphalt';
-  mesh.position.y = config.elevations.asphalt + 0.008;
+  mesh.name = 'UnifiedCrossJunctionAsphalt';
+  mesh.position.y = config.elevations.asphalt + 0.004;
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -90,30 +170,31 @@ export function createRoadEnvironment(renderer, config = ROAD_CONFIG) {
   baseGround.receiveShadow = true;
   group.add(baseGround);
 
-  // Shared corridor orientation (nominal 90 deg + configurable yaw)
-  group.add(
-    createCorridorAsphalt(
-      config.corridors.sultanIsmail,
-      config.elevations.asphalt,
-      asphaltMaterial,
-      config,
-      geometries
-    )
-  );
-  group.add(
-    createCorridorAsphalt(
-      config.corridors.bukitBintang,
-      config.elevations.asphalt + 0.004,
-      asphaltMaterial,
-      config,
-      geometries
-    )
-  );
+  const unifiedRoad = createUnifiedOrthogonalRoadSurface(config, asphaltMaterial, geometries);
+  if (unifiedRoad) {
+    group.add(unifiedRoad);
+  } else {
+    group.add(
+      createCorridorAsphalt(
+        config.corridors.sultanIsmail,
+        config.elevations.asphalt,
+        asphaltMaterial,
+        config,
+        geometries
+      )
+    );
+    group.add(
+      createCorridorAsphalt(
+        config.corridors.bukitBintang,
+        config.elevations.asphalt + 0.004,
+        asphaltMaterial,
+        config,
+        geometries
+      )
+    );
+    group.add(createCentralJunctionSurface(config, asphaltMaterial, geometries));
+  }
 
-  // One continuous asphalt patch hides the overlap seam between the two corridor planes.
-  group.add(createCentralJunctionSurface(config, asphaltMaterial, geometries));
-
-  // Sidewalks, kerbs, tactile strips & markings sharing the same inner junction corners
   const sidewalks = createSidewalks(textures, config);
   const markings = createRoadMarkings(config);
 
