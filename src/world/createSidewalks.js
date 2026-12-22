@@ -315,7 +315,10 @@ function createContinuousSidewalkRuns(group, textures, config, basisA, basisB, g
     if (segmentLength < 0.5) return;
 
     const lateralOffset = corridor.width * 0.5 + config.sidewalks.width * 0.5;
-    const y = config.elevations.kerbTop - 0.006;
+    // Keep the long sidewalk runs on the same finished surface as the
+    // extruded corner aprons. The previous 6 mm drop made every apron/run
+    // junction read as a separate pad in the oblique view.
+    const y = config.elevations.kerbTop + 0.0005;
 
     for (const side of [-1, 1]) {
       for (const end of [-1, 1]) {
