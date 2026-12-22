@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { ROAD_CONFIG, getCorridorRotationY } from './roadConfig.js';
+import { ROAD_CONFIG, getCorridorRotationY, computeInnerJunctionCorners } from './roadConfig.js';
 import { createRoadTextures } from './roadTextures.js';
 import { createSidewalks } from './createSidewalks.js';
 import { createRoadMarkings } from './createRoadMarkings.js';
-import { computeInnerJunctionCorners } from './roadConfig.js';
 
 function createCorridorAsphalt(corridor, y, material, config, geometries) {
   const geometry = new THREE.PlaneGeometry(corridor.width, corridor.length);
@@ -23,9 +22,9 @@ function createCentralJunctionSurface(config, material, geometries) {
   const { corners } = computeInnerJunctionCorners(config);
   const ordered = [
     corners.northWest,
-    corners.northEast,
-    corners.southEast,
     corners.southWest,
+    corners.southEast,
+    corners.northEast,
   ];
 
   const shape = new THREE.Shape();
@@ -37,6 +36,16 @@ function createCentralJunctionSurface(config, material, geometries) {
 
   const geometry = new THREE.ShapeGeometry(shape);
   geometry.rotateX(-Math.PI / 2);
+  const uv = geometry.attributes.uv;
+  const position = geometry.attributes.position;
+  const uvScale = 18 / Math.max(
+    config.corridors.sultanIsmail.length,
+    config.corridors.bukitBintang.length
+  );
+  for (let i = 0; i < uv.count; i += 1) {
+    uv.setXY(i, position.getX(i) * uvScale, position.getZ(i) * uvScale);
+  }
+  uv.needsUpdate = true;
   geometry.computeVertexNormals();
   geometries.push(geometry);
 
