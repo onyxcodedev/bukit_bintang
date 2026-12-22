@@ -87,6 +87,40 @@ function orientDirectionOutward(direction, innerCorner) {
   };
 }
 
+function quadraticPoint(a, control, b, t) {
+  const u = 1 - t;
+  return {
+    x: u * u * a.x + 2 * u * t * control.x + t * t * b.x,
+    z: u * u * a.z + 2 * u * t * control.z + t * t * b.z,
+  };
+}
+
+function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config) {
+  const base = buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config);
+  const [p0, p1, p2, p3] = base;
+  const lengthA = Math.hypot(p1.x - p0.x, p1.z - p0.z);
+  const lengthB = Math.hypot(p3.x - p0.x, p3.z - p0.z);
+  const radius = Math.min(config.sidewalks.cornerRadius ?? 5, lengthA * 0.42, lengthB * 0.42);
+
+  if (radius < 0.5) return { polygon: base, curbPath: [p1, p0, p3] };
+
+  const dirA = { x: (p1.x - p0.x) / lengthA, z: (p1.z - p0.z) / lengthA };
+  const dirB = { x: (p3.x - p0.x) / lengthB, z: (p3.z - p0.z) / lengthB };
+  const arcStart = { x: p0.x + dirA.x * radius, z: p0.z + dirA.z * radius };
+  const arcEnd = { x: p0.x + dirB.x * radius, z: p0.z + dirB.z * radius };
+
+  // A sampled quadratic curve creates a smooth kerb return at the pedestrian corner.
+  const arc = [];
+  for (let i = 0; i <= 8; i += 1) {
+    arc.push(quadraticPoint(arcStart, p0, arcEnd, i / 8));
+  }
+
+  return {
+    polygon: [arcStart, p1, p2, p3, ...arc.slice(1).reverse()],
+    curbPath: [p1, arcStart, ...arc.slice(1), p3],
+  };
+}
+
 function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config) {
   const apronWidth = config.sidewalks.width;
   const minDepth = config.sidewalks.minApronDepth ?? 6;
@@ -172,7 +206,7 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
     const innerCorner = innerCorners[key];
     const frontageAnchor = config.junctionCorners[key];
 
-    const poly = buildQuadrantApronPolygon(innerCorner, frontageAnchor, basisA, basisB, config);
+    const { polygon: poly, curbPath } = buildRoundedApronPolygon(innerCorner, frontageAnchor, basisA, basisB, config);
     const slabGeo = buildExtrudedPolygonGeometry(poly, kerbHeight);
     geometries.push(slabGeo);
 
@@ -182,57 +216,47 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
     slabMesh.receiveShadow = true;
     group.add(slabMesh);
 
-    const [p0, p1, , p3] = poly;
+    const [arcStart, p1, , p3] = poly;
 
-    // Kerbs along the two road-facing inner edges
-    const kerbA = createOrientedSegmentMesh(p0, p1, 1, kerbThickness, kerbHeight, kerbHeight * 0.5, kerbMaterial, geometries);
-    const kerbB = createOrientedSegmentMesh(p0, p3, 1, kerbThickness, kerbHeight, kerbHeight * 0.5, kerbMaterial, geometries);
-    if (kerbA) group.add(kerbA);
-    if (kerbB) group.add(kerbB);
+    // Continuous kerb follows the approach edges and the rounded corner return.
+    for (let i = 0; i < curbPath.length - 1; i += 1) {
+      const kerb = createOrientedSegmentMesh(
+        curbPath[i], curbPath[i + 1], 1, kerbThickness, kerbHeight,
+        kerbHeight * 0.5, kerbMaterial, geometries
+      );
+      if (kerb) group.add(kerb);
+    }
 
-    // Corner pedestrian ramp flush with the inner junction vertex
-    const rampSpan = Math.min(rampLength, Math.hypot(p1.x - p0.x, p1.z - p0.z) * 0.35);
-    const dirEdgeA = {
-      x: (p1.x - p0.x) / Math.max(Math.hypot(p1.x - p0.x, p1.z - p0.z), 1e-5),
-      z: (p1.z - p0.z) / Math.max(Math.hypot(p1.x - p0.x, p1.z - p0.z), 1e-5),
+    // Dropped kerb at the first crossing approach.
+    const edgeLength = Math.hypot(p1.x - arcStart.x, p1.z - arcStart.z);
+    const rampSpan = Math.min(rampLength, edgeLength * 0.7);
+    const rampEnd = {
+      x: arcStart.x + (p1.x - arcStart.x) / Math.max(edgeLength, 1e-5) * rampSpan,
+      z: arcStart.z + (p1.z - arcStart.z) / Math.max(edgeLength, 1e-5) * rampSpan,
     };
-    const rampEnd = { x: p0.x + dirEdgeA.x * rampSpan, z: p0.z + dirEdgeA.z * rampSpan };
     const rampMesh = createOrientedSegmentMesh(
-      p0,
-      rampEnd,
-      1,
-      kerbThickness * 1.15,
-      0.04,
-      kerbHeight - 0.02,
-      kerbMaterial,
-      geometries
+      arcStart, rampEnd, 1, kerbThickness * 1.15, 0.04,
+      kerbHeight - 0.02, kerbMaterial, geometries
     );
     if (rampMesh) group.add(rampMesh);
 
-    // Tactile warning strips inset along each road-facing edge
-    const inwardA = { x: (p3.x - p0.x) * 0.08, z: (p3.z - p0.z) * 0.08 };
+    // Tactile strips track both straight crossing approaches.
+    const arcEnd = curbPath[curbPath.length - 2];
+    const inwardA = { x: (p3.x - arcStart.x) * 0.08, z: (p3.z - arcStart.z) * 0.08 };
     const tacA = createOrientedSegmentMesh(
-      { x: p0.x + inwardA.x, z: p0.z + inwardA.z },
+      { x: arcStart.x + inwardA.x, z: arcStart.z + inwardA.z },
       { x: p1.x + inwardA.x, z: p1.z + inwardA.z },
-      0.65,
-      tactileWidth,
-      0.02,
-      config.elevations.tactileStrip,
-      tactileMaterial,
-      geometries
+      0.65, tactileWidth, 0.02, config.elevations.tactileStrip,
+      tactileMaterial, geometries
     );
     if (tacA) group.add(tacA);
 
-    const inwardB = { x: (p1.x - p0.x) * 0.08, z: (p1.z - p0.z) * 0.08 };
+    const inwardB = { x: (p1.x - arcEnd.x) * 0.08, z: (p1.z - arcEnd.z) * 0.08 };
     const tacB = createOrientedSegmentMesh(
-      { x: p0.x + inwardB.x, z: p0.z + inwardB.z },
+      { x: arcEnd.x + inwardB.x, z: arcEnd.z + inwardB.z },
       { x: p3.x + inwardB.x, z: p3.z + inwardB.z },
-      0.65,
-      tactileWidth,
-      0.02,
-      config.elevations.tactileStrip,
-      tactileMaterial,
-      geometries
+      0.65, tactileWidth, 0.02, config.elevations.tactileStrip,
+      tactileMaterial, geometries
     );
     if (tacB) group.add(tacB);
   }
