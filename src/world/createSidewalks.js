@@ -168,7 +168,8 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
 
   const { corners: innerCorners, basisA, basisB } = computeInnerJunctionCorners(config);
 
-  for (const key of QUADRANT_KEYS) {
+  // Add only the two requested frontage corners; preserve the original road layout.
+  for (const key of ['northEast', 'southEast']) {
     const innerCorner = innerCorners[key];
     const frontageAnchor = config.junctionCorners[key];
 
