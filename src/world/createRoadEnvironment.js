@@ -10,7 +10,7 @@ function createCorridorAsphalt(corridor, y, material, config, geometries) {
   geometries.push(geometry);
 
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = `Asphalt_${corridor.name.replace(/\\s+/g, '')}`;
+  mesh.name = `Asphalt_${corridor.name.replace(/\s+/g, '')}`;
   mesh.position.y = y;
   mesh.rotation.y = getCorridorRotationY(corridor, config);
   mesh.receiveShadow = true;
