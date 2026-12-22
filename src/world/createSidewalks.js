@@ -87,36 +87,73 @@ function orientDirectionOutward(direction, innerCorner) {
   };
 }
 
-function quadraticPoint(a, control, b, t) {
-  const u = 1 - t;
-  return {
-    x: u * u * a.x + 2 * u * t * control.x + t * t * b.x,
-    z: u * u * a.z + 2 * u * t * control.z + t * t * b.z,
-  };
-}
-
 function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config) {
   const base = buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config);
-  const [p0, p1, p2, p3] = base;
+  const [p0, p1, , p3] = base;
   const lengthA = Math.hypot(p1.x - p0.x, p1.z - p0.z);
   const lengthB = Math.hypot(p3.x - p0.x, p3.z - p0.z);
-  const radius = Math.min(config.sidewalks.cornerRadius ?? 5, lengthA * 0.42, lengthB * 0.42);
 
-  if (radius < 0.5) return { polygon: base, curbPath: [p1, p0, p3] };
+  if (lengthA < 0.05 || lengthB < 0.05) {
+    return { polygon: base, curbPath: [p1, p0, p3] };
+  }
 
   const dirA = { x: (p1.x - p0.x) / lengthA, z: (p1.z - p0.z) / lengthA };
   const dirB = { x: (p3.x - p0.x) / lengthB, z: (p3.z - p0.z) / lengthB };
-  const arcStart = { x: p0.x + dirA.x * radius, z: p0.z + dirA.z * radius };
-  const arcEnd = { x: p0.x + dirB.x * radius, z: p0.z + dirB.z * radius };
+  const dot = THREE.MathUtils.clamp(dirA.x * dirB.x + dirA.z * dirB.z, -1, 1);
+  const includedAngle = Math.acos(dot);
+  const halfAngle = includedAngle * 0.5;
 
-  // A sampled quadratic curve creates a smooth kerb return at the pedestrian corner.
+  if (includedAngle < 0.08 || Math.PI - includedAngle < 0.08) {
+    return { polygon: base, curbPath: [p1, p0, p3] };
+  }
+
+  // Use a true circular fillet rather than a quadratic approximation. The
+  // radius is reduced only when the available apron edges cannot contain it.
+  const requestedRadius = config.sidewalks.cornerRadius ?? 5;
+  const maxRadius = Math.min(lengthA, lengthB) * 0.42 * Math.tan(halfAngle);
+  const radius = Math.min(requestedRadius, maxRadius);
+  if (radius < 0.25) return { polygon: base, curbPath: [p1, p0, p3] };
+
+  const tangentDistance = radius / Math.tan(halfAngle);
+  const bisectorLength = Math.hypot(dirA.x + dirB.x, dirA.z + dirB.z);
+  if (bisectorLength < 1e-5) return { polygon: base, curbPath: [p1, p0, p3] };
+
+  const bisector = {
+    x: (dirA.x + dirB.x) / bisectorLength,
+    z: (dirA.z + dirB.z) / bisectorLength,
+  };
+  const centerDistance = radius / Math.sin(halfAngle);
+  const center = {
+    x: p0.x + bisector.x * centerDistance,
+    z: p0.z + bisector.z * centerDistance,
+  };
+  const arcStart = {
+    x: p0.x + dirA.x * tangentDistance,
+    z: p0.z + dirA.z * tangentDistance,
+  };
+  const arcEnd = {
+    x: p0.x + dirB.x * tangentDistance,
+    z: p0.z + dirB.z * tangentDistance,
+  };
+
+  const startAngle = Math.atan2(arcStart.z - center.z, arcStart.x - center.x);
+  const endAngle = Math.atan2(arcEnd.z - center.z, arcEnd.x - center.x);
+  let sweep = endAngle - startAngle;
+  while (sweep > Math.PI) sweep -= Math.PI * 2;
+  while (sweep < -Math.PI) sweep += Math.PI * 2;
+
+  const arcSegments = Math.max(8, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
   const arc = [];
-  for (let i = 0; i <= 8; i += 1) {
-    arc.push(quadraticPoint(arcStart, p0, arcEnd, i / 8));
+  for (let i = 0; i <= arcSegments; i += 1) {
+    const angle = startAngle + sweep * (i / arcSegments);
+    arc.push({
+      x: center.x + Math.cos(angle) * radius,
+      z: center.z + Math.sin(angle) * radius,
+    });
   }
 
   return {
-    polygon: [arcStart, p1, p2, p3, ...arc.slice(1).reverse()],
+    polygon: [arcStart, p1, base[2], p3, ...arc.slice(1).reverse()],
     curbPath: [p1, arcStart, ...arc.slice(1), p3],
   };
 }
