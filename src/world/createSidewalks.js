@@ -160,7 +160,12 @@ function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config) {
 
 function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config) {
   const apronWidth = config.sidewalks.width;
-  const minDepth = config.sidewalks.minApronDepth ?? 6;
+  // Extend each apron at least one full sidewalk width beyond the inner kerb
+  // intersection so its outer edges meet the clipped roadside pavement runs.
+  const minDepth = Math.max(
+    config.sidewalks.minApronDepth ?? 6,
+    config.sidewalks.width
+  );
 
   // Outward unit directions away from the junction center along each corridor
   const signX = innerCorner.x >= 0 ? 1 : -1;
