@@ -237,7 +237,7 @@ function createContinuousSidewalkRuns(group, textures, config, basisA, basisB, g
         geometries.push(geometry);
 
         const mesh = new THREE.Mesh(geometry, material);
-        mesh.name = `ContinuousSidewalk_${corridor.name.replace(/\\s+/g, '')}_${side < 0 ? 'Left' : 'Right'}_${end < 0 ? 'Near' : 'Far'}`;
+        mesh.name = `ContinuousSidewalk_${corridor.name.replace(/\s+/g, '')}_${side < 0 ? 'Left' : 'Right'}_${end < 0 ? 'Near' : 'Far'}`;
         const centerAlong = end * (crossingHalfExtent + segmentLength * 0.5);
         mesh.position.set(
           basis.dir.x * centerAlong + basis.normal.x * side * lateralOffset,
