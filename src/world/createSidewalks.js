@@ -81,26 +81,81 @@ function createContinuousKerbMesh(points, thickness, height, yCenter, material, 
   ));
   if (usable.length < 2) return null;
 
-  const curvePoints = usable.map((point) => new THREE.Vector3(point.x, yCenter, point.z));
-  const curve = new THREE.CatmullRomCurve3(curvePoints, false, 'centripetal');
-  const pathLength = curve.getLength();
-  const tubularSegments = Math.max(24, Math.ceil(pathLength * 3));
-  const geometry = new THREE.TubeGeometry(
-    curve,
-    tubularSegments,
-    Math.max(thickness * 0.5, 0.04),
-    8,
-    false
+  // Keep the authored straight/fillet segments as a polyline. The previous
+  // TubeGeometry made a rounded bead; a kerb should read as a low, solid wall.
+  // Subdivide long segments so the wall remains continuous around the return.
+  const sampled = [];
+  for (let i = 0; i < usable.length - 1; i += 1) {
+    const a = usable[i];
+    const b = usable[i + 1];
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const steps = Math.max(1, Math.ceil(length / 0.35));
+    for (let step = 0; step < steps; step += 1) {
+      const t = step / steps;
+      sampled.push({
+        x: THREE.MathUtils.lerp(a.x, b.x, t),
+        z: THREE.MathUtils.lerp(a.z, b.z, t),
+      });
+    }
+  }
+  sampled.push(usable[usable.length - 1]);
+  if (sampled.length < 2) return null;
+
+  const halfWidth = Math.max(thickness * 0.5, 0.04);
+  const baseY = Math.max(0.002, yCenter - height * 0.5);
+  const topY = baseY + height;
+  const positions = [];
+  const indices = [];
+
+  for (let i = 0; i < sampled.length; i += 1) {
+    const previous = sampled[Math.max(0, i - 1)];
+    const next = sampled[Math.min(sampled.length - 1, i + 1)];
+    const dx = next.x - previous.x;
+    const dz = next.z - previous.z;
+    const length = Math.max(Math.hypot(dx, dz), 1e-5);
+    const nx = -dz / length;
+    const nz = dx / length;
+    const point = sampled[i];
+
+    // Four corners of a rectangular kerb section: left/right at base/top.
+    positions.push(
+      point.x + nx * halfWidth, baseY, point.z + nz * halfWidth,
+      point.x - nx * halfWidth, baseY, point.z - nz * halfWidth,
+      point.x + nx * halfWidth, topY, point.z + nz * halfWidth,
+      point.x - nx * halfWidth, topY, point.z - nz * halfWidth,
+    );
+  }
+
+  for (let i = 0; i < sampled.length - 1; i += 1) {
+    const a = i * 4;
+    const b = (i + 1) * 4;
+    // Road-facing side, pavement-facing side, and top cap.
+    indices.push(
+      a, b, b + 2, a, b + 2, a + 2,
+      a + 1, a + 3, b + 3, a + 1, b + 3, b + 1,
+      a + 2, b + 2, b + 3, a + 2, b + 3, a + 3,
+    );
+  }
+
+  const first = 0;
+  const last = (sampled.length - 1) * 4;
+  indices.push(
+    first, first + 2, first + 3, first, first + 3, first + 1,
+    last, last + 1, last + 3, last, last + 3, last + 2,
   );
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
   geometries.push(geometry);
 
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'ContinuousRoundedKerbReturn';
+  mesh.name = 'ContinuousSolidKerbReturn';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
 }
-
 function orientDirectionOutward(direction, innerCorner) {
   const dot =
     direction.x * innerCorner.x +
