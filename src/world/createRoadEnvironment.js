@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ROAD_CONFIG, getCorridorRotationY, getCorridorBasis, computeInnerJunctionCorners } from './roadConfig.js';
+import { ROAD_CONFIG, getCorridorRotationY } from './roadConfig.js';
 import { createRoadTextures } from './roadTextures.js';
 import { createSidewalks } from './createSidewalks.js';
 import { createRoadMarkings } from './createRoadMarkings.js';
@@ -13,123 +13,6 @@ function createCorridorAsphalt(corridor, y, material, config, geometries) {
   mesh.name = `Asphalt_${corridor.name.replace(/\s+/g, '')}`;
   mesh.position.y = y;
   mesh.rotation.y = getCorridorRotationY(corridor, config);
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function createCentralJunctionSurface(config, material, geometries) {
-  const { corners } = computeInnerJunctionCorners(config);
-  const ordered = [
-    corners.northWest,
-    corners.southWest,
-    corners.southEast,
-    corners.northEast,
-  ];
-
-  const shape = new THREE.Shape();
-  shape.moveTo(ordered[0].x, -ordered[0].z);
-  for (let i = 1; i < ordered.length; i += 1) {
-    shape.lineTo(ordered[i].x, -ordered[i].z);
-  }
-  shape.closePath();
-
-  const geometry = new THREE.ShapeGeometry(shape);
-  geometry.rotateX(-Math.PI / 2);
-  applyAsphaltUVs(geometry, config);
-  geometry.computeVertexNormals();
-  geometries.push(geometry);
-
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'CentralJunctionAsphalt';
-  mesh.position.y = config.elevations.asphalt + 0.008;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
-function applyAsphaltUVs(geometry, config) {
-  const uv = geometry.attributes.uv;
-  const position = geometry.attributes.position;
-  const uvScale = 18 / Math.max(
-    config.corridors.sultanIsmail.length,
-    config.corridors.bukitBintang.length
-  );
-  for (let i = 0; i < uv.count; i += 1) {
-    uv.setXY(i, position.getX(i) * uvScale, position.getZ(i) * uvScale);
-  }
-  uv.needsUpdate = true;
-}
-
-// Build the union of both oblique road corridors as one continuous surface.
-// The footprint is expressed in the two corridor-axis basis vectors, so it
-// remains valid when the roads meet at an acute angle rather than 90 degrees.
-function createUnifiedJunctionRoadSurface(config, material, geometries) {
-  const corridorA = config.corridors.sultanIsmail;
-  const corridorB = config.corridors.bukitBintang;
-  const basisA = getCorridorBasis(corridorA, config);
-  const basisB = getCorridorBasis(corridorB, config);
-  const axisCross = Math.abs(
-    basisA.dir.x * basisB.dir.z - basisA.dir.z * basisB.dir.x
-  );
-
-  // A union footprint is undefined only when the corridor axes are nearly parallel.
-  if (axisCross < 0.15) return null;
-
-  const halfA = corridorA.width * 0.5;
-  const halfB = corridorB.width * 0.5;
-  const halfLengthA = corridorA.length * 0.5;
-  const halfLengthB = corridorB.length * 0.5;
-  const radius = Math.min(
-    config.sidewalks.cornerRadius ?? 5,
-    halfA * 0.9,
-    halfB * 0.9
-  );
-
-  const shape = new THREE.Shape();
-  const move = (u, v) => {
-    const x = basisA.dir.x * u + basisB.dir.x * v;
-    const z = basisA.dir.z * u + basisB.dir.z * v;
-    shape.moveTo(x, -z);
-  };
-  const line = (u, v) => {
-    const x = basisA.dir.x * u + basisB.dir.x * v;
-    const z = basisA.dir.z * u + basisB.dir.z * v;
-    shape.lineTo(x, -z);
-  };
-  const quad = (cu, cv, u, v) => {
-    const cx = basisA.dir.x * cu + basisB.dir.x * cv;
-    const cz = basisA.dir.z * cu + basisB.dir.z * cv;
-    const x = basisA.dir.x * u + basisB.dir.x * v;
-    const z = basisA.dir.z * u + basisB.dir.z * v;
-    shape.quadraticCurveTo(cx, -cz, x, -z);
-  };
-
-  move(-halfLengthA, -halfA);
-  line(-halfB - radius, -halfA);
-  quad(-halfB, -halfA, -halfB, -halfA - radius);
-  line(-halfB, -halfLengthB);
-  line(halfB, -halfLengthB);
-  line(halfB, -halfA - radius);
-  quad(halfB, -halfA, halfB + radius, -halfA);
-  line(halfLengthA, -halfA);
-  line(halfLengthA, halfA);
-  line(halfB + radius, halfA);
-  quad(halfB, halfA, halfB, halfA + radius);
-  line(halfB, halfLengthB);
-  line(-halfB, halfLengthB);
-  line(-halfB, halfA + radius);
-  quad(-halfB, halfA, -halfB - radius, halfA);
-  line(-halfLengthA, halfA);
-  shape.closePath();
-
-  const geometry = new THREE.ShapeGeometry(shape, 8);
-  geometry.rotateX(-Math.PI / 2);
-  applyAsphaltUVs(geometry, config);
-  geometry.computeVertexNormals();
-  geometries.push(geometry);
-
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'UnifiedObliqueJunctionAsphalt';
-  mesh.position.y = config.elevations.asphalt + 0.004;
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -168,31 +51,27 @@ export function createRoadEnvironment(renderer, config = ROAD_CONFIG) {
   baseGround.receiveShadow = true;
   group.add(baseGround);
 
-  const unifiedRoad = createUnifiedJunctionRoadSurface(config, asphaltMaterial, geometries);
-  if (unifiedRoad) {
-    group.add(unifiedRoad);
-  } else {
-    group.add(
-      createCorridorAsphalt(
-        config.corridors.sultanIsmail,
-        config.elevations.asphalt,
-        asphaltMaterial,
-        config,
-        geometries
-      )
-    );
-    group.add(
-      createCorridorAsphalt(
-        config.corridors.bukitBintang,
-        config.elevations.asphalt + 0.004,
-        asphaltMaterial,
-        config,
-        geometries
-      )
-    );
-    group.add(createCentralJunctionSurface(config, asphaltMaterial, geometries));
-  }
+  // Shared corridor orientation (nominal 90 deg + configurable yaw)
+  group.add(
+    createCorridorAsphalt(
+      config.corridors.sultanIsmail,
+      config.elevations.asphalt,
+      asphaltMaterial,
+      config,
+      geometries
+    )
+  );
+  group.add(
+    createCorridorAsphalt(
+      config.corridors.bukitBintang,
+      config.elevations.asphalt + 0.004,
+      asphaltMaterial,
+      config,
+      geometries
+    )
+  );
 
+  // Sidewalks, kerbs, tactile strips & markings sharing the same inner junction corners
   const sidewalks = createSidewalks(textures, config);
   const markings = createRoadMarkings(config);
 
