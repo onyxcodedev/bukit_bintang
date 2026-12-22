@@ -288,6 +288,25 @@ function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config) 
   ];
 }
 
+function applyWorldAlignedSidewalkUV(geometry, mesh, tileSize = 10) {
+  // Use world XZ coordinates for every sidewalk top. This keeps paving joints
+  // aligned across the long runs and the corner returns instead of restarting
+  // the texture at each separate mesh boundary.
+  mesh.updateMatrix();
+  const position = geometry.getAttribute('position');
+  const uv = new Float32Array(position.count * 2);
+  const vertex = new THREE.Vector3();
+
+  for (let i = 0; i < position.count; i += 1) {
+    vertex.fromBufferAttribute(position, i).applyMatrix4(mesh.matrix);
+    uv[i * 2] = vertex.x / tileSize;
+    uv[i * 2 + 1] = vertex.z / tileSize;
+  }
+
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geometry.attributes.uv.needsUpdate = true;
+}
+
 function createContinuousSidewalkRuns(group, textures, config, basisA, basisB, geometries, materials) {
   const material = new THREE.MeshStandardMaterial({
     map: textures.sidewalkColorMap,
@@ -335,6 +354,7 @@ function createContinuousSidewalkRuns(group, textures, config, basisA, basisB, g
           basis.dir.z * centerAlong + basis.normal.z * side * lateralOffset
         );
         mesh.rotation.y = basis.rotY;
+        applyWorldAlignedSidewalkUV(geometry, mesh);
         mesh.receiveShadow = true;
         group.add(mesh);
       }
@@ -394,6 +414,7 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
 
     const slabMesh = new THREE.Mesh(slabGeo, sidewalkMaterial);
     slabMesh.name = `Sidewalk_${key}`;
+    applyWorldAlignedSidewalkUV(slabGeo, slabMesh);
     slabMesh.castShadow = true;
     slabMesh.receiveShadow = true;
     group.add(slabMesh);
