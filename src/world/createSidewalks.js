@@ -201,7 +201,7 @@ function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config) 
   ];
 }
 
-function createContinuousSidewalkRuns(group, textures, config, geometries, materials) {
+function createContinuousSidewalkRuns(group, textures, config, basisA, basisB, geometries, materials) {
   const material = new THREE.MeshStandardMaterial({
     map: textures.sidewalkColorMap,
     roughness: 0.88,
@@ -215,9 +215,7 @@ function createContinuousSidewalkRuns(group, textures, config, geometries, mater
   ];
 
   corridors.forEach((corridor, corridorIndex) => {
-    const basis = corridor === config.corridors.sultanIsmail
-      ? computeInnerJunctionCorners(config).basisA
-      : computeInnerJunctionCorners(config).basisB;
+    const basis = corridor === config.corridors.sultanIsmail ? basisA : basisB;
 
     for (const side of [-1, 1]) {
       const geometry = new THREE.PlaneGeometry(
@@ -282,7 +280,7 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
 
   // Continuous pavement runs connect the corner returns along each road edge.
   // Corner aprons sit slightly higher and cover the overlapping run ends.
-  createContinuousSidewalkRuns(group, textures, config, geometries, materials);
+  createContinuousSidewalkRuns(group, textures, config, basisA, basisB, geometries, materials);
 
   for (const key of QUADRANT_KEYS) {
     const innerCorner = innerCorners[key];
