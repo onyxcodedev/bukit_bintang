@@ -40,7 +40,7 @@ export const ROAD_CONFIG = {
   // Nominal intersection angle is 90 deg; corridor yaw values start at 0 rad for calibration.
   accuracyNote: 'Provisional dimensions — calibrate against aerial/survey references.',
   trafficPreset: DEFAULT_TRAFFIC_PRESET,
-  nominalIntersectionAngle: Math.PI / 2,
+  nominalIntersectionAngle: Math.PI / 2, // Base axes are perpendicular; corridor yaw supplies measured obliquity
 
   // Layered heights (meters) to avoid Z-fighting
   elevations: {
@@ -68,7 +68,7 @@ export const ROAD_CONFIG = {
       name: 'Jalan Bukit Bintang',
       hasMonorailAlignment: false,
       baseYaw: 0, // Nominal North-South-ish axis along Z
-      yaw: 0, // Configurable skew deviation (radians); initially 0
+      yaw: 0.75, // Provisional ~43° skew from Sultan Ismail; calibrate against north-up map
       length: 280,
       width: 26,
       laneCount: 6,
@@ -91,13 +91,7 @@ export const ROAD_CONFIG = {
     rampLength: 1.6,
     tactileWidth: 0.6,
     scrambleCornerInset: 0.45,
-    cornerRadius: 8, // Provisional wider pedestrian corner return; calibrate from current aerial/survey references
-    // Independent footprint controls for the two large annotated corners.
-    // Values are provisional world metres and must be calibrated against the aerial overlay.
-    cornerFootprints: {
-      northEast: { depthA: 22, depthB: 16, maxDepth: 24 },
-      southWest: { depthA: 16, depthB: 22, maxDepth: 24 },
-    },
+    cornerRadius: 5, // Conservative provisional kerb return; calibrate after road alignment
   },
 
   scramble: {
