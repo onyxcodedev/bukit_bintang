@@ -169,8 +169,8 @@ function orientDirectionOutward(direction, innerCorner) {
   };
 }
 
-function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config) {
-  const base = buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config);
+function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config, cornerKey) {
+  const base = buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config, cornerKey);
   const [p0, p1, , p3] = base;
   const lengthA = Math.hypot(p1.x - p0.x, p1.z - p0.z);
   const lengthB = Math.hypot(p3.x - p0.x, p3.z - p0.z);
@@ -240,8 +240,9 @@ function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config) {
   };
 }
 
-function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config) {
+function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config, cornerKey) {
   const apronWidth = config.sidewalks.width;
+  const cornerSpec = config.sidewalks.cornerFootprints?.[cornerKey] ?? {};
   // Extend each apron at least one full sidewalk width beyond the inner kerb
   // intersection so its outer edges meet the clipped roadside pavement runs.
   const minDepth = Math.max(
@@ -266,8 +267,17 @@ function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config) 
     (anchor.x - innerCorner.x) * dirB.x + (anchor.z - innerCorner.z) * dirB.z
   );
 
-  const depthA = Math.min(Math.max(projA, minDepth), apronWidth * 2.2);
-  const depthB = Math.min(Math.max(projB, minDepth), apronWidth * 2.2);
+  // Corner footprints are independently configurable: the real junction is
+  // asymmetric, so a shared apron-width clamp forces the wrong parallelogram.
+  const maxDepth = cornerSpec.maxDepth ?? apronWidth * 3.2;
+  const depthA = Math.min(
+    Math.max(cornerSpec.depthA ?? projA, minDepth),
+    maxDepth
+  );
+  const depthB = Math.min(
+    Math.max(cornerSpec.depthB ?? projB, minDepth),
+    maxDepth
+  );
 
   const p0 = innerCorner;
   const p1 = { x: p0.x + dirA.x * depthA, z: p0.z + dirA.z * depthA };
@@ -408,7 +418,9 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
     const innerCorner = innerCorners[key];
     const frontageAnchor = config.junctionCorners[key];
 
-    const { polygon: poly, curbPath } = buildRoundedApronPolygon(innerCorner, frontageAnchor, basisA, basisB, config);
+    const { polygon: poly, curbPath } = buildRoundedApronPolygon(
+      innerCorner, frontageAnchor, basisA, basisB, config, key
+    );
     const slabGeo = buildExtrudedPolygonGeometry(poly, kerbHeight);
     geometries.push(slabGeo);
 
