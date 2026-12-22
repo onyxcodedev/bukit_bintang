@@ -3,6 +3,7 @@ import { ROAD_CONFIG, getCorridorRotationY } from './roadConfig.js';
 import { createRoadTextures } from './roadTextures.js';
 import { createSidewalks } from './createSidewalks.js';
 import { createRoadMarkings } from './createRoadMarkings.js';
+import { computeInnerJunctionCorners } from './roadConfig.js';
 
 function createCorridorAsphalt(corridor, y, material, config, geometries) {
   const geometry = new THREE.PlaneGeometry(corridor.width, corridor.length);
@@ -13,6 +14,35 @@ function createCorridorAsphalt(corridor, y, material, config, geometries) {
   mesh.name = `Asphalt_${corridor.name.replace(/\s+/g, '')}`;
   mesh.position.y = y;
   mesh.rotation.y = getCorridorRotationY(corridor, config);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+
+function createCentralJunctionSurface(config, material, geometries) {
+  const { corners } = computeInnerJunctionCorners(config);
+  const ordered = [
+    corners.northWest,
+    corners.northEast,
+    corners.southEast,
+    corners.southWest,
+  ];
+
+  const shape = new THREE.Shape();
+  shape.moveTo(ordered[0].x, -ordered[0].z);
+  for (let i = 1; i < ordered.length; i += 1) {
+    shape.lineTo(ordered[i].x, -ordered[i].z);
+  }
+  shape.closePath();
+
+  const geometry = new THREE.ShapeGeometry(shape);
+  geometry.rotateX(-Math.PI / 2);
+  geometry.computeVertexNormals();
+  geometries.push(geometry);
+
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'CentralJunctionAsphalt';
+  mesh.position.y = config.elevations.asphalt + 0.008;
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -70,6 +100,9 @@ export function createRoadEnvironment(renderer, config = ROAD_CONFIG) {
       geometries
     )
   );
+
+  // One continuous asphalt patch hides the overlap seam between the two corridor planes.
+  group.add(createCentralJunctionSurface(config, asphaltMaterial, geometries));
 
   // Sidewalks, kerbs, tactile strips & markings sharing the same inner junction corners
   const sidewalks = createSidewalks(textures, config);
