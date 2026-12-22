@@ -201,6 +201,47 @@ function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config) 
   ];
 }
 
+function createContinuousSidewalkRuns(group, textures, config, geometries, materials) {
+  const material = new THREE.MeshStandardMaterial({
+    map: textures.sidewalkColorMap,
+    roughness: 0.88,
+    metalness: 0.04,
+  });
+  materials.push(material);
+
+  const corridors = [
+    config.corridors.sultanIsmail,
+    config.corridors.bukitBintang,
+  ];
+
+  corridors.forEach((corridor, corridorIndex) => {
+    const basis = corridor === config.corridors.sultanIsmail
+      ? computeInnerJunctionCorners(config).basisA
+      : computeInnerJunctionCorners(config).basisB;
+
+    for (const side of [-1, 1]) {
+      const geometry = new THREE.PlaneGeometry(
+        config.sidewalks.width,
+        corridor.length
+      );
+      geometry.rotateX(-Math.PI / 2);
+      geometries.push(geometry);
+
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = `ContinuousSidewalk_${corridor.name.replace(/\\s+/g, '')}_${side < 0 ? 'Left' : 'Right'}`;
+      const offset = corridor.width * 0.5 + config.sidewalks.width * 0.5;
+      mesh.position.set(
+        basis.normal.x * side * offset,
+        config.elevations.kerbTop - 0.006 + corridorIndex * 0.002,
+        basis.normal.z * side * offset
+      );
+      mesh.rotation.y = basis.rotY;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  });
+}
+
 export function createSidewalks(textures, config = ROAD_CONFIG) {
   const group = new THREE.Group();
   group.name = 'BukitBintangSidewalks';
@@ -238,6 +279,10 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
   materials.push(tactileMaterial);
 
   const { corners: innerCorners, basisA, basisB } = computeInnerJunctionCorners(config);
+
+  // Continuous pavement runs connect the corner returns along each road edge.
+  // Corner aprons sit slightly higher and cover the overlapping run ends.
+  createContinuousSidewalkRuns(group, textures, config, geometries, materials);
 
   for (const key of QUADRANT_KEYS) {
     const innerCorner = innerCorners[key];
