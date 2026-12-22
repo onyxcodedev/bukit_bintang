@@ -241,60 +241,43 @@ function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config, c
 }
 
 function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config, cornerKey) {
-  const apronWidth = config.sidewalks.width;
-  const cornerSpec = config.sidewalks.cornerFootprints?.[cornerKey] ?? {};
-  // Extend each apron at least one full sidewalk width beyond the inner kerb
-  // intersection so its outer edges meet the clipped roadside pavement runs.
-  const minDepth = Math.max(
-    config.sidewalks.minApronDepth ?? 6,
-    config.sidewalks.width
+  // The corner pavement must extend far enough along each road axis for its
+  // perpendicular projection to cover one full sidewalk width. At an oblique
+  // junction, a fixed 10 m axis-depth under-builds the apron because the
+  // projected width is reduced by sin(intersection angle).
+  const axisCross = Math.abs(
+    basisA.dir.x * basisB.dir.z - basisA.dir.z * basisB.dir.x
   );
-
-  // Outward unit directions away from the junction center along each corridor
-  const signX = innerCorner.x >= 0 ? 1 : -1;
-  const signZ = innerCorner.z >= 0 ? 1 : -1;
+  const sidewalkWidth = config.sidewalks.width;
+  const depth = sidewalkWidth / Math.max(axisCross, 0.15);
 
   const dirA = orientDirectionOutward(basisA.dir, innerCorner);
   const dirB = orientDirectionOutward(basisB.dir, innerCorner);
 
-  // Use preserved ROAD_CONFIG.junctionCorners anchors as outer frontage constraints
-  const projA = Math.max(
-    minDepth,
-    (anchor.x - innerCorner.x) * dirA.x + (anchor.z - innerCorner.z) * dirA.z
-  );
-  const projB = Math.max(
-    minDepth,
-    (anchor.x - innerCorner.x) * dirB.x + (anchor.z - innerCorner.z) * dirB.z
-  );
-
-  // Corner footprints are independently configurable: the real junction is
-  // asymmetric, so a shared apron-width clamp forces the wrong parallelogram.
-  const maxDepth = cornerSpec.maxDepth ?? apronWidth * 3.2;
-  const depthA = Math.min(
-    Math.max(cornerSpec.depthA ?? projA, minDepth),
-    maxDepth
-  );
-  const depthB = Math.min(
-    Math.max(cornerSpec.depthB ?? projB, minDepth),
-    maxDepth
-  );
-
   const p0 = innerCorner;
-  const p1 = { x: p0.x + dirA.x * depthA, z: p0.z + dirA.z * depthA };
-  const p2 = { x: p0.x + dirA.x * depthA + dirB.x * depthB, z: p0.z + dirA.z * depthA + dirB.z * depthB };
-  const p3 = { x: p0.x + dirB.x * depthB, z: p0.z + dirB.z * depthB };
+  const p1 = {
+    x: p0.x + dirA.x * depth,
+    z: p0.z + dirA.z * depth,
+  };
+  const p2 = {
+    x: p1.x + dirB.x * depth,
+    z: p1.z + dirB.z * depth,
+  };
+  const p3 = {
+    x: p0.x + dirB.x * depth,
+    z: p0.z + dirB.z * depth,
+  };
 
   const quad = [p0, p1, p2, p3];
-  if (isConvexPolygon2D(quad)) {
-    return quad;
-  }
+  if (isConvexPolygon2D(quad)) return quad;
 
-  // Fallback convex apron strictly outside innerCorner if extreme skew ever twists the quad
+  // This should only be reached for near-parallel corridors, which are
+  // rejected by the same angular guard used by the asphalt footprint.
   return [
     p0,
-    { x: p0.x + signX * apronWidth, z: p0.z },
-    { x: p0.x + signX * apronWidth, z: p0.z + signZ * apronWidth },
-    { x: p0.x, z: p0.z + signZ * apronWidth },
+    { x: p0.x + dirA.x * depth, z: p0.z + dirA.z * depth },
+    { x: p0.x + (dirA.x + dirB.x) * depth, z: p0.z + (dirA.z + dirB.z) * depth },
+    { x: p0.x + dirB.x * depth, z: p0.z + dirB.z * depth },
   ];
 }
 
