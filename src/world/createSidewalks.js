@@ -169,8 +169,8 @@ function orientDirectionOutward(direction, innerCorner) {
   };
 }
 
-function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config, cornerKey) {
-  const base = buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config, cornerKey);
+function buildRoundedApronPolygon(innerCorner, basisA, basisB, config) {
+  const base = buildQuadrantApronPolygon(innerCorner, basisA, basisB, config);
   const [p0, p1, , p3] = base;
   const lengthA = Math.hypot(p1.x - p0.x, p1.z - p0.z);
   const lengthB = Math.hypot(p3.x - p0.x, p3.z - p0.z);
@@ -240,7 +240,7 @@ function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config, c
   };
 }
 
-function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config, cornerKey) {
+function buildQuadrantApronPolygon(innerCorner, basisA, basisB, config) {
   // The corner pavement must extend far enough along each road axis for its
   // perpendicular projection to cover one full sidewalk width. At an oblique
   // junction, a fixed 10 m axis-depth under-builds the apron because the
@@ -399,10 +399,8 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
 
   for (const key of QUADRANT_KEYS) {
     const innerCorner = innerCorners[key];
-    const frontageAnchor = config.junctionCorners[key];
-
     const { polygon: poly, curbPath } = buildRoundedApronPolygon(
-      innerCorner, frontageAnchor, basisA, basisB, config, key
+      innerCorner, basisA, basisB, config
     );
     const slabGeo = buildExtrudedPolygonGeometry(poly, kerbHeight);
     geometries.push(slabGeo);
