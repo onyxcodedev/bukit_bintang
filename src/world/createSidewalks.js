@@ -74,6 +74,33 @@ function createOrientedSegmentMesh(start, end, lengthScale, thickness, height, y
   return mesh;
 }
 
+function createContinuousKerbMesh(points, thickness, height, yCenter, material, geometries) {
+  const usable = points.filter((point, index) => (
+    index === 0 ||
+    Math.hypot(point.x - points[index - 1].x, point.z - points[index - 1].z) > 0.02
+  ));
+  if (usable.length < 2) return null;
+
+  const curvePoints = usable.map((point) => new THREE.Vector3(point.x, yCenter, point.z));
+  const curve = new THREE.CatmullRomCurve3(curvePoints, false, 'centripetal');
+  const pathLength = curve.getLength();
+  const tubularSegments = Math.max(24, Math.ceil(pathLength * 3));
+  const geometry = new THREE.TubeGeometry(
+    curve,
+    tubularSegments,
+    Math.max(thickness * 0.5, 0.04),
+    8,
+    false
+  );
+  geometries.push(geometry);
+
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'ContinuousRoundedKerbReturn';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 function orientDirectionOutward(direction, innerCorner) {
   const dot =
     direction.x * innerCorner.x +
@@ -315,14 +342,13 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
 
     const [arcStart, p1, , p3] = poly;
 
-    // Continuous kerb follows the approach edges and the rounded corner return.
-    for (let i = 0; i < curbPath.length - 1; i += 1) {
-      const kerb = createOrientedSegmentMesh(
-        curbPath[i], curbPath[i + 1], 1, kerbThickness, kerbHeight,
-        kerbHeight * 0.5, kerbMaterial, geometries
-      );
-      if (kerb) group.add(kerb);
-    }
+    // One continuous swept kerb follows both straight approaches and the
+    // circular corner return. This avoids the visible joints between boxes.
+    const kerb = createContinuousKerbMesh(
+      curbPath, kerbThickness, kerbHeight, kerbHeight * 0.5,
+      kerbMaterial, geometries
+    );
+    if (kerb) group.add(kerb);
 
     // Dropped kerb at the first crossing approach.
     const edgeLength = Math.hypot(p1.x - arcStart.x, p1.z - arcStart.z);
