@@ -91,6 +91,12 @@ export const ROAD_CONFIG = {
     rampLength: 1.6,
     tactileWidth: 0.6,
     scrambleCornerInset: 0.45,
+    // Only the two annotated eastern frontage corners receive enlarged footprints.
+    // Dimensions are provisional modelling extents; road layout and western corners stay unchanged.
+    cornerFootprints: {
+      northEast: { depthA: 18, depthB: 16, maxDepth: 22 }, // WOLO Hotel
+      southEast: { depthA: 18, depthB: 16, maxDepth: 22 }, // McDonald's
+    },
   },
 
   scramble: {
