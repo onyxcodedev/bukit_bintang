@@ -31,22 +31,6 @@ function insetPointTowardOrigin(pt, insetMeters) {
   return { x: pt.x * scale, z: pt.z * scale };
 }
 
-function createJunctionMedian(corridor, crossCorridor, material, config, geometries) {
-  const basis = getCorridorBasis(corridor, config);
-  const halfLength = crossCorridor.width * 0.5 + (config.sidewalks.cornerRadius ?? 0) * 1.5;
-  const height = config.elevations.kerbTop;
-  const geometry = new THREE.BoxGeometry(corridor.medianWidth, height, halfLength * 2);
-  geometries.push(geometry);
-
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'JalanBukitBintangJunctionMedian';
-  mesh.position.set(0, height * 0.5, 0);
-  mesh.rotation.y = basis.rotY;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
-
 function createCorridorLaneMarkings(corridor, y, lineMaterial, medianMaterial, config, geometries) {
   const group = new THREE.Group();
   const halfLength = corridor.length * 0.5;
@@ -190,40 +174,9 @@ export function createRoadMarkings(config = ROAD_CONFIG) {
     )
   );
 
-  // Physical centre kerb through the Jalan Bukit Bintang junction opening.
-  // Its length spans the crossing road and the curved corner-return zone.
-  group.add(createJunctionMedian(
-    config.corridors.bukitBintang,
-    config.corridors.sultanIsmail,
-    medianMat,
-    config,
-    geometries
-  ));
-
-  // Anchor the yellow X scramble crossing and perimeter bands to mathematically derived inner kerb corners
-  const { corners } = computeInnerJunctionCorners(config);
-  const inset = config.sidewalks.scrambleCornerInset ?? 0.45;
-
-  const nw = insetPointTowardOrigin(corners.northWest, inset);
-  const ne = insetPointTowardOrigin(corners.northEast, inset);
-  const se = insetPointTowardOrigin(corners.southEast, inset);
-  const sw = insetPointTowardOrigin(corners.southWest, inset);
-
-  const diagWidth = config.scramble.bandWidth;
-  const perimWidth = config.scramble.perimeterBandWidth;
-
-  const diagA = createSegmentBetweenPoints(nw, se, diagWidth, scrambleY, scrambleMat, geometries);
-  const diagB = createSegmentBetweenPoints(ne, sw, diagWidth, scrambleY, scrambleMat, geometries);
-  if (diagA) group.add(diagA);
-  if (diagB) group.add(diagB);
-
-  const ordered = [nw, ne, se, sw];
-  for (let i = 0; i < QUADRANT_KEYS.length; i += 1) {
-    const start = ordered[i];
-    const end = ordered[(i + 1) % ordered.length];
-    const edgeMesh = createSegmentBetweenPoints(start, end, perimWidth, scrambleY, scrambleMat, geometries);
-    if (edgeMesh) group.add(edgeMesh);
-  }
+  // The aerial reference does not show a yellow X scramble crossing.
+  // Keep the junction centre clear until the individual zebra crossings are
+  // laid out against the calibrated corner and kerb geometry.
 
   return {
     group,
