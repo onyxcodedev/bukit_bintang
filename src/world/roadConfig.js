@@ -92,6 +92,12 @@ export const ROAD_CONFIG = {
     tactileWidth: 0.6,
     scrambleCornerInset: 0.45,
     cornerRadius: 8, // Provisional wider pedestrian corner return; calibrate from current aerial/survey references
+    // Independent footprint controls for the two large annotated corners.
+    // Values are provisional world metres and must be calibrated against the aerial overlay.
+    cornerFootprints: {
+      northEast: { depthA: 22, depthB: 16, maxDepth: 24 },
+      southWest: { depthA: 16, depthB: 22, maxDepth: 24 },
+    },
   },
 
   scramble: {
