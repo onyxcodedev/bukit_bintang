@@ -59,22 +59,20 @@ function applyAsphaltUVs(geometry, config) {
   uv.needsUpdate = true;
 }
 
-// For the current near-orthogonal junction, build the union of both road
-// corridors as one cross-shaped surface. The four re-entrant corners use
-// quadratic fillets, so there are no overlapping rectangular asphalt planes
-// or a separate square patch at the centre.
-function createUnifiedOrthogonalRoadSurface(config, material, geometries) {
+// Build the union of both oblique road corridors as one continuous surface.
+// The footprint is expressed in the two corridor-axis basis vectors, so it
+// remains valid when the roads meet at an acute angle rather than 90 degrees.
+function createUnifiedJunctionRoadSurface(config, material, geometries) {
   const corridorA = config.corridors.sultanIsmail;
   const corridorB = config.corridors.bukitBintang;
   const basisA = getCorridorBasis(corridorA, config);
   const basisB = getCorridorBasis(corridorB, config);
-  const alignment = Math.abs(
-    basisA.dir.x * basisB.dir.x + basisA.dir.z * basisB.dir.z
+  const axisCross = Math.abs(
+    basisA.dir.x * basisB.dir.z - basisA.dir.z * basisB.dir.x
   );
 
-  // Keep the existing general-angle construction for deliberately skewed
-  // configurations; this cross-footprint assumes perpendicular corridors.
-  if (alignment > 0.015) return null;
+  // A union footprint is undefined only when the corridor axes are nearly parallel.
+  if (axisCross < 0.15) return null;
 
   const halfA = corridorA.width * 0.5;
   const halfB = corridorB.width * 0.5;
@@ -130,7 +128,7 @@ function createUnifiedOrthogonalRoadSurface(config, material, geometries) {
   geometries.push(geometry);
 
   const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'UnifiedCrossJunctionAsphalt';
+  mesh.name = 'UnifiedObliqueJunctionAsphalt';
   mesh.position.y = config.elevations.asphalt + 0.004;
   mesh.receiveShadow = true;
   return mesh;
@@ -170,7 +168,7 @@ export function createRoadEnvironment(renderer, config = ROAD_CONFIG) {
   baseGround.receiveShadow = true;
   group.add(baseGround);
 
-  const unifiedRoad = createUnifiedOrthogonalRoadSurface(config, asphaltMaterial, geometries);
+  const unifiedRoad = createUnifiedJunctionRoadSurface(config, asphaltMaterial, geometries);
   if (unifiedRoad) {
     group.add(unifiedRoad);
   } else {
