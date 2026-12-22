@@ -3,7 +3,6 @@ import {
   ROAD_CONFIG,
   QUADRANT_KEYS,
   getCorridorRotationY,
-  getCorridorBasis,
   computeInnerJunctionCorners,
 } from './roadConfig.js';
 
@@ -38,40 +37,14 @@ function createCorridorLaneMarkings(corridor, y, lineMaterial, medianMaterial, c
   const usableWidth = Math.max(corridor.width - corridor.medianWidth, 6);
   const laneWidth = usableWidth / laneCount;
 
-  // Split the centre median at the junction instead of drawing it continuously
-  // through the crossing area. The extent accounts for the crossing corridor's
-  // width and the angle between the two corridor axes.
-  const otherCorridor = corridor === config.corridors.sultanIsmail
-    ? config.corridors.bukitBintang
-    : config.corridors.sultanIsmail;
-  const thisBasis = getCorridorBasis(corridor, config);
-  const otherBasis = getCorridorBasis(otherCorridor, config);
-  const axisCross = Math.abs(
-    thisBasis.dir.x * otherBasis.dir.z - thisBasis.dir.z * otherBasis.dir.x
-  );
-  const junctionHalfLength =
-    (otherCorridor.width * 0.5) / Math.max(axisCross, 0.25) + 1.5;
-  const medianSegmentLength = halfLength - junctionHalfLength;
-
-  if (medianSegmentLength > 0.5) {
-    for (const side of [-1, 1]) {
-      const medianGeo = new THREE.PlaneGeometry(
-        corridor.medianWidth,
-        medianSegmentLength
-      );
-      medianGeo.rotateX(-Math.PI / 2);
-      geometries.push(medianGeo);
-
-      const medianMesh = new THREE.Mesh(medianGeo, medianMaterial);
-      medianMesh.position.set(
-        0,
-        y,
-        side * (junctionHalfLength + medianSegmentLength * 0.5)
-      );
-      medianMesh.receiveShadow = true;
-      group.add(medianMesh);
-    }
-  }
+  // Center median strip
+  const medianGeo = new THREE.PlaneGeometry(corridor.medianWidth, corridor.length);
+  medianGeo.rotateX(-Math.PI / 2);
+  geometries.push(medianGeo);
+  const medianMesh = new THREE.Mesh(medianGeo, medianMaterial);
+  medianMesh.position.y = y;
+  medianMesh.receiveShadow = true;
+  group.add(medianMesh);
 
   // Dashed lane dividers outside the central junction box
   const dashLength = 3.2;
@@ -174,9 +147,30 @@ export function createRoadMarkings(config = ROAD_CONFIG) {
     )
   );
 
-  // The aerial reference does not show a yellow X scramble crossing.
-  // Keep the junction centre clear until the individual zebra crossings are
-  // laid out against the calibrated corner and kerb geometry.
+  // Anchor the yellow X scramble crossing and perimeter bands to mathematically derived inner kerb corners
+  const { corners } = computeInnerJunctionCorners(config);
+  const inset = config.sidewalks.scrambleCornerInset ?? 0.45;
+
+  const nw = insetPointTowardOrigin(corners.northWest, inset);
+  const ne = insetPointTowardOrigin(corners.northEast, inset);
+  const se = insetPointTowardOrigin(corners.southEast, inset);
+  const sw = insetPointTowardOrigin(corners.southWest, inset);
+
+  const diagWidth = config.scramble.bandWidth;
+  const perimWidth = config.scramble.perimeterBandWidth;
+
+  const diagA = createSegmentBetweenPoints(nw, se, diagWidth, scrambleY, scrambleMat, geometries);
+  const diagB = createSegmentBetweenPoints(ne, sw, diagWidth, scrambleY, scrambleMat, geometries);
+  if (diagA) group.add(diagA);
+  if (diagB) group.add(diagB);
+
+  const ordered = [nw, ne, se, sw];
+  for (let i = 0; i < QUADRANT_KEYS.length; i += 1) {
+    const start = ordered[i];
+    const end = ordered[(i + 1) % ordered.length];
+    const edgeMesh = createSegmentBetweenPoints(start, end, perimWidth, scrambleY, scrambleMat, geometries);
+    if (edgeMesh) group.add(edgeMesh);
+  }
 
   return {
     group,
