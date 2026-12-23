@@ -78,10 +78,10 @@ export const ROAD_CONFIG = {
 
   // Preserved provisional landmark/frontage anchors (NOT replaced by inner kerb intersections)
   junctionCorners: {
-    northWest: { x: -17, z: -15, landmark: 'WOLO Hotel frontage' },
-    northEast: { x: 18, z: -14, landmark: 'Lot 10 frontage' },
-    southEast: { x: 17, z: 16, landmark: "McDonald's Bukit Bintang frontage" },
-    southWest: { x: -16, z: 15, landmark: 'Sungei Wang Plaza frontage (BB Plaza demolished 2015)' },
+    northWest: { x: -17, z: -15, landmark: 'Lot 10 frontage' },
+    northEast: { x: 18, z: -14, landmark: 'WOLO Hotel frontage' },
+    southEast: { x: 17, z: 16, landmark: 'Sungei Wang Plaza frontage (BB Plaza demolished 2015)' },
+    southWest: { x: -16, z: 15, landmark: "McDonald's Bukit Bintang frontage" },
   },
 
   sidewalks: {
@@ -91,13 +91,12 @@ export const ROAD_CONFIG = {
     rampLength: 1.6,
     tactileWidth: 0.6,
     scrambleCornerInset: 0.45,
-    // Match the supplied top-view screenshot and its screen orientation.
-    // In the current rendered scene these are the upper-right and lower-left returns.
-    // Dimensions remain provisional; road corridors and markings are unchanged.
+    // The camera's initial elevated view projects NE to screen top-right and SW to screen bottom-left.
+    // These are the two custom landmark corner aprons; the other two retain baseline dimensions.
     cornerRadius: 7,
     cornerFootprints: {
-      northWest: { depthA: 24, depthB: 22, maxDepth: 26 }, // WOLO Hotel — top-right in the supplied top view
-      southEast: { depthA: 24, depthB: 22, maxDepth: 26 }, // McDonald's — bottom-left in the supplied top view
+      northEast: { depthA: 24, depthB: 22, maxDepth: 26 }, // WOLO Hotel — top-right
+      southWest: { depthA: 24, depthB: 22, maxDepth: 26 }, // McDonald's — bottom-left
     },
   },
 
