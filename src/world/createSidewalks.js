@@ -240,41 +240,45 @@ function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config, c
   };
 }
 
-function buildLandmarkCornerFootprint(innerCorner, basisA, basisB, config, cornerKey) {
-  // Dedicated swept pavement returns for WOLO (northEast) and McDonald's (southWest).
-  // These are tapered corner footprints with a continuous quadratic road-facing kerb.
-  const footprint = config.sidewalks.cornerFootprints?.[cornerKey] ?? {};
-  const minDepth = Math.max(config.sidewalks.minApronDepth ?? 6, config.sidewalks.width);
-  const dirA = orientDirectionOutward(basisA.dir, innerCorner);
-  const dirB = orientDirectionOutward(basisB.dir, innerCorner);
-  const depthA = Math.max(minDepth, footprint.depthA ?? 18);
-  const depthB = Math.max(minDepth, footprint.depthB ?? 18);
-  const p0 = innerCorner;
-  const p1 = { x: p0.x + dirA.x * depthA, z: p0.z + dirA.z * depthA };
-  const p3 = { x: p0.x + dirB.x * depthB, z: p0.z + dirB.z * depthB };
-  const rearA = depthA * 0.82;
-  const rearB = depthB * 0.82;
-  const p2 = {
-    x: p0.x + dirA.x * rearA + dirB.x * rearB,
-    z: p0.z + dirA.z * rearA + dirB.z * rearB,
-  };
-  const control = {
-    x: p0.x + (dirA.x + dirB.x) * Math.min(depthA, depthB) * 0.16,
-    z: p0.z + (dirA.z + dirB.z) * Math.min(depthA, depthB) * 0.16,
-  };
-  const curve = [];
-  const curveSteps = 24;
-  for (let i = 0; i <= curveSteps; i += 1) {
-    const t = i / curveSteps;
-    const u = 1 - t;
-    curve.push({
-      x: u * u * p1.x + 2 * u * t * control.x + t * t * p3.x,
-      z: u * u * p1.z + 2 * u * t * control.z + t * t * p3.z,
-    });
-  }
+// Exact pavement outlines extracted from Bukit Bintang Crossing3.html.
+// The source drawing uses X=(pixelX-465)*0.14 and Z=(pixelY-575)*0.14.
+// Keep these as authored plan coordinates; do not derive them from apron depths.
+function buildReferenceLandmarkCorner(cornerKey) {
+  const reference = {
+    // WOLO: north-east / screen top-right.
+    northEast: {
+      polygon: [
+        [538, 283], [548, 283], [556, 350], [590, 420],
+        [638, 460], [560, 490], [538, 475],
+      ],
+      curbPath: [
+        [538, 283], [548, 283], [556, 350], [590, 420],
+        [638, 460], [560, 490], [538, 475], [538, 283],
+      ],
+    },
+    // McDonald's: south-west / screen bottom-left.
+    southWest: {
+      polygon: [
+        [288, 695], [380, 660], [380, 750],
+        [370, 750], [330, 715], [290, 705],
+      ],
+      curbPath: [
+        [288, 695], [380, 660], [380, 750],
+        [330, 715], [288, 695],
+      ],
+    },
+  }[cornerKey];
+
+  if (!reference) throw new Error(`No reference pavement outline for ${cornerKey}`);
+
+  const toWorld = ([pixelX, pixelY]) => ({
+    x: (pixelX - 465) * 0.14,
+    z: (pixelY - 575) * 0.14,
+  });
+
   return {
-    polygon: [p1, p2, p3, ...curve.slice(1, -1).reverse()],
-    curbPath: curve,
+    polygon: reference.polygon.map(toWorld),
+    curbPath: reference.curbPath.map(toWorld),
   };
 }
 
@@ -427,7 +431,7 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
 
     const isLandmarkCorner = key === 'northEast' || key === 'southWest';
     const { polygon: poly, curbPath } = isLandmarkCorner
-      ? buildLandmarkCornerFootprint(innerCorner, basisA, basisB, config, key)
+      ? buildReferenceLandmarkCorner(key)
       : buildRoundedApronPolygon(innerCorner, frontageAnchor, basisA, basisB, config, key);
     const slabGeo = buildExtrudedPolygonGeometry(poly, kerbHeight);
     geometries.push(slabGeo);
@@ -438,48 +442,53 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
     slabMesh.receiveShadow = true;
     group.add(slabMesh);
 
-    const [arcStart, p1, , p3] = poly;
-
-    // One continuous swept kerb follows both straight approaches and the
-    // circular corner return. This avoids the visible joints between boxes.
-    const kerb = createContinuousKerbMesh(
-      curbPath, kerbThickness, kerbHeight, kerbHeight * 0.5,
-      kerbMaterial, geometries
-    );
-    if (kerb) group.add(kerb);
-
-    // Dropped kerb at the first crossing approach.
-    const edgeLength = Math.hypot(p1.x - arcStart.x, p1.z - arcStart.z);
-    const rampSpan = Math.min(rampLength, edgeLength * 0.7);
-    const rampEnd = {
-      x: arcStart.x + (p1.x - arcStart.x) / Math.max(edgeLength, 1e-5) * rampSpan,
-      z: arcStart.z + (p1.z - arcStart.z) / Math.max(edgeLength, 1e-5) * rampSpan,
-    };
-    const rampMesh = createOrientedSegmentMesh(
-      arcStart, rampEnd, 1, kerbThickness * 1.15, 0.04,
-      kerbHeight - 0.02, kerbMaterial, geometries
-    );
-    if (rampMesh) group.add(rampMesh);
-
-    // Tactile strips track both straight crossing approaches.
-    const arcEnd = curbPath[curbPath.length - 2];
-    const inwardA = { x: (p3.x - arcStart.x) * 0.08, z: (p3.z - arcStart.z) * 0.08 };
-    const tacA = createOrientedSegmentMesh(
-      { x: arcStart.x + inwardA.x, z: arcStart.z + inwardA.z },
-      { x: p1.x + inwardA.x, z: p1.z + inwardA.z },
-      0.65, tactileWidth, 0.02, config.elevations.tactileStrip,
-      tactileMaterial, geometries
-    );
-    if (tacA) group.add(tacA);
-
-    const inwardB = { x: (p1.x - arcEnd.x) * 0.08, z: (p1.z - arcEnd.z) * 0.08 };
-    const tacB = createOrientedSegmentMesh(
-      { x: arcEnd.x + inwardB.x, z: arcEnd.z + inwardB.z },
-      { x: p3.x + inwardB.x, z: p3.z + inwardB.z },
-      0.65, tactileWidth, 0.02, config.elevations.tactileStrip,
-      tactileMaterial, geometries
-    );
-    if (tacB) group.add(tacB);
+    // The two HTML-authored landmark outlines already contain their exact
+    // kerb returns. Do not reinterpret their vertices as the generic apron
+    // corner order (that was the source of misplaced ramps and tactile strips).
+    if (!isLandmarkCorner) {
+      const [arcStart, p1, , p3] = poly;
+  
+      // One continuous swept kerb follows both straight approaches and the
+      // circular corner return. This avoids the visible joints between boxes.
+      const kerb = createContinuousKerbMesh(
+        curbPath, kerbThickness, kerbHeight, kerbHeight * 0.5,
+        kerbMaterial, geometries
+      );
+      if (kerb) group.add(kerb);
+  
+      // Dropped kerb at the first crossing approach.
+      const edgeLength = Math.hypot(p1.x - arcStart.x, p1.z - arcStart.z);
+      const rampSpan = Math.min(rampLength, edgeLength * 0.7);
+      const rampEnd = {
+        x: arcStart.x + (p1.x - arcStart.x) / Math.max(edgeLength, 1e-5) * rampSpan,
+        z: arcStart.z + (p1.z - arcStart.z) / Math.max(edgeLength, 1e-5) * rampSpan,
+      };
+      const rampMesh = createOrientedSegmentMesh(
+        arcStart, rampEnd, 1, kerbThickness * 1.15, 0.04,
+        kerbHeight - 0.02, kerbMaterial, geometries
+      );
+      if (rampMesh) group.add(rampMesh);
+  
+      // Tactile strips track both straight crossing approaches.
+      const arcEnd = curbPath[curbPath.length - 2];
+      const inwardA = { x: (p3.x - arcStart.x) * 0.08, z: (p3.z - arcStart.z) * 0.08 };
+      const tacA = createOrientedSegmentMesh(
+        { x: arcStart.x + inwardA.x, z: arcStart.z + inwardA.z },
+        { x: p1.x + inwardA.x, z: p1.z + inwardA.z },
+        0.65, tactileWidth, 0.02, config.elevations.tactileStrip,
+        tactileMaterial, geometries
+      );
+      if (tacA) group.add(tacA);
+  
+      const inwardB = { x: (p1.x - arcEnd.x) * 0.08, z: (p1.z - arcEnd.z) * 0.08 };
+      const tacB = createOrientedSegmentMesh(
+        { x: arcEnd.x + inwardB.x, z: arcEnd.z + inwardB.z },
+        { x: p3.x + inwardB.x, z: p3.z + inwardB.z },
+        0.65, tactileWidth, 0.02, config.elevations.tactileStrip,
+        tactileMaterial, geometries
+      );
+      if (tacB) group.add(tacB);
+    }
   }
 
   return {
