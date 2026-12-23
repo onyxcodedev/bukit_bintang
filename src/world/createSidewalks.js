@@ -273,7 +273,7 @@ function buildLandmarkCornerFootprint(innerCorner, basisA, basisB, config, corne
     });
   }
   return {
-    polygon: ensureCCW2D([...curve, p2]),
+    polygon: [curve[0], p1, p2, p3, ...curve.slice(1).reverse()],
     curbPath: curve,
   };
 }
