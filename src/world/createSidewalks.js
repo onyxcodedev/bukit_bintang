@@ -442,19 +442,19 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
     slabMesh.receiveShadow = true;
     group.add(slabMesh);
 
-    // The two HTML-authored landmark outlines already contain their exact
-    // kerb returns. Do not reinterpret their vertices as the generic apron
-    // corner order (that was the source of misplaced ramps and tactile strips).
+    // Both reference and generated corners receive a continuous kerb along
+    // their own authored road-facing boundary.
+    const kerb = createContinuousKerbMesh(
+      curbPath, kerbThickness, kerbHeight, kerbHeight * 0.5,
+      kerbMaterial, geometries
+    );
+    if (kerb) group.add(kerb);
+
+    // The HTML-authored landmark outlines have a different vertex order from
+    // generated aprons. Only generated aprons receive the generic ramp/tactile
+    // placement derived from [arcStart, p1, ..., p3].
     if (!isLandmarkCorner) {
       const [arcStart, p1, , p3] = poly;
-  
-      // One continuous swept kerb follows both straight approaches and the
-      // circular corner return. This avoids the visible joints between boxes.
-      const kerb = createContinuousKerbMesh(
-        curbPath, kerbThickness, kerbHeight, kerbHeight * 0.5,
-        kerbMaterial, geometries
-      );
-      if (kerb) group.add(kerb);
   
       // Dropped kerb at the first crossing approach.
       const edgeLength = Math.hypot(p1.x - arcStart.x, p1.z - arcStart.z);
