@@ -240,6 +240,44 @@ function buildRoundedApronPolygon(innerCorner, anchor, basisA, basisB, config, c
   };
 }
 
+function buildLandmarkCornerFootprint(innerCorner, basisA, basisB, config, cornerKey) {
+  // Dedicated swept pavement returns for WOLO (northEast) and McDonald's (southWest).
+  // These are tapered corner footprints with a continuous quadratic road-facing kerb.
+  const footprint = config.sidewalks.cornerFootprints?.[cornerKey] ?? {};
+  const minDepth = Math.max(config.sidewalks.minApronDepth ?? 6, config.sidewalks.width);
+  const dirA = orientDirectionOutward(basisA.dir, innerCorner);
+  const dirB = orientDirectionOutward(basisB.dir, innerCorner);
+  const depthA = Math.max(minDepth, footprint.depthA ?? 18);
+  const depthB = Math.max(minDepth, footprint.depthB ?? 18);
+  const p0 = innerCorner;
+  const p1 = { x: p0.x + dirA.x * depthA, z: p0.z + dirA.z * depthA };
+  const p3 = { x: p0.x + dirB.x * depthB, z: p0.z + dirB.z * depthB };
+  const rearA = depthA * 0.82;
+  const rearB = depthB * 0.82;
+  const p2 = {
+    x: p0.x + dirA.x * rearA + dirB.x * rearB,
+    z: p0.z + dirA.z * rearA + dirB.z * rearB,
+  };
+  const control = {
+    x: p0.x + (dirA.x + dirB.x) * Math.min(depthA, depthB) * 0.16,
+    z: p0.z + (dirA.z + dirB.z) * Math.min(depthA, depthB) * 0.16,
+  };
+  const curve = [];
+  const curveSteps = 24;
+  for (let i = 0; i <= curveSteps; i += 1) {
+    const t = i / curveSteps;
+    const u = 1 - t;
+    curve.push({
+      x: u * u * p1.x + 2 * u * t * control.x + t * t * p3.x,
+      z: u * u * p1.z + 2 * u * t * control.z + t * t * p3.z,
+    });
+  }
+  return {
+    polygon: ensureCCW2D([...curve, p2]),
+    curbPath: curve,
+  };
+}
+
 function buildQuadrantApronPolygon(innerCorner, anchor, basisA, basisB, config, cornerKey) {
   const apronWidth = config.sidewalks.width;
   const footprint = config.sidewalks.cornerFootprints?.[cornerKey] ?? {};
@@ -387,7 +425,10 @@ export function createSidewalks(textures, config = ROAD_CONFIG) {
     const innerCorner = innerCorners[key];
     const frontageAnchor = config.junctionCorners[key];
 
-    const { polygon: poly, curbPath } = buildRoundedApronPolygon(innerCorner, frontageAnchor, basisA, basisB, config, key);
+    const isLandmarkCorner = key === 'northEast' || key === 'southWest';
+    const { polygon: poly, curbPath } = isLandmarkCorner
+      ? buildLandmarkCornerFootprint(innerCorner, basisA, basisB, config, key)
+      : buildRoundedApronPolygon(innerCorner, frontageAnchor, basisA, basisB, config, key);
     const slabGeo = buildExtrudedPolygonGeometry(poly, kerbHeight);
     geometries.push(slabGeo);
 
