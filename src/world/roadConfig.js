@@ -80,8 +80,8 @@ export const ROAD_CONFIG = {
   junctionCorners: {
     northWest: { x: -17, z: -15, landmark: 'Lot 10 frontage' },
     northEast: { x: 18, z: -14, landmark: 'WOLO Hotel frontage' },
-    southEast: { x: 17, z: 16, landmark: "McDonald's Bukit Bintang frontage" },
-    southWest: { x: -16, z: 15, landmark: 'Sungei Wang Plaza frontage (BB Plaza demolished 2015)' },
+    southEast: { x: 17, z: 16, landmark: 'Sungei Wang Plaza frontage (BB Plaza demolished 2015)' },
+    southWest: { x: -16, z: 15, landmark: "McDonald's Bukit Bintang frontage" },
   },
 
   sidewalks: {
@@ -91,11 +91,12 @@ export const ROAD_CONFIG = {
     rampLength: 1.6,
     tactileWidth: 0.6,
     scrambleCornerInset: 0.45,
-    // Only the two annotated eastern frontage corners receive enlarged footprints.
-    // Dimensions are provisional modelling extents; road layout and western corners stay unchanged.
+    // Match the top-view reference: the two enlarged returns are diagonally opposite.
+    // WOLO is the north-east return; McDonald's is the south-west return in this scene frame.
+    // Dimensions remain provisional; road corridors and markings are unchanged.
     cornerFootprints: {
       northEast: { depthA: 18, depthB: 16, maxDepth: 22 }, // WOLO Hotel
-      southEast: { depthA: 18, depthB: 16, maxDepth: 22 }, // McDonald's
+      southWest: { depthA: 18, depthB: 16, maxDepth: 22 }, // McDonald's Bukit Bintang
     },
   },
 
