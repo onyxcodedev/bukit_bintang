@@ -94,9 +94,10 @@ export const ROAD_CONFIG = {
     // Match the supplied top-view screenshot and its screen orientation.
     // In the current rendered scene these are the upper-right and lower-left returns.
     // Dimensions remain provisional; road corridors and markings are unchanged.
+    cornerRadius: 7,
     cornerFootprints: {
-      northWest: { depthA: 18, depthB: 16, maxDepth: 22 }, // WOLO Hotel (top-right in reference view)
-      southEast: { depthA: 18, depthB: 16, maxDepth: 22 }, // McDonald's (bottom-left in reference view)
+      northWest: { depthA: 24, depthB: 22, maxDepth: 26 }, // WOLO Hotel — top-right in the supplied top view
+      southEast: { depthA: 24, depthB: 22, maxDepth: 26 }, // McDonald's — bottom-left in the supplied top view
     },
   },
 
